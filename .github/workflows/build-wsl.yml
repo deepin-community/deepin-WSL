@@ -15,8 +15,10 @@ on:
       - 'build.sh'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 env:
-  ACTION_TOKEN: ${{ secrets.ACTION_TOKEN }}
   DISTRO_VERSION: 27
 
 jobs:
@@ -27,26 +29,35 @@ jobs:
     steps:
       - name: Read Rootfs version
         run: |
-          echo "VERSION=$(curl -s https://raw.githubusercontent.com/deepin-community/deepin-rootfs/master/version.txt | cat)" >> $GITHUB_ENV
+          version=$(curl -fsSL https://raw.githubusercontent.com/deepin-community/deepin-rootfs/master/version.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid rootfs version' >&2; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
         shell: bash
-        env:
-          GITHUB_ENV: ${{ env.GITHUB_ENV }}
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Build WSL
         run: |
-          sudo bash build.sh amd64 "v${{ env.VERSION }}"
-          sudo bash build.sh arm64 "v${{ env.VERSION }}"
+          sudo bash build.sh amd64 "v${VERSION}"
+          sudo bash build.sh arm64 "v${VERSION}"
 
-      - name: Upload file to release
-        uses: "marvinpinto/action-automatic-releases@latest"
-        with:
-          repo_token: "${{ env.ACTION_TOKEN }}"
-          automatic_release_tag: "v${{ env.VERSION }}"
-          prerelease: true
-          title: "v${{ env.VERSION }}"
-          files: |
-            deepin${{ env.DISTRO_VERSION }}-amd64.wsl
-            deepin${{ env.DISTRO_VERSION }}-arm64.wsl
+      - name: Publish WSL prerelease
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          tag="v${VERSION}"
+          files=("deepin${DISTRO_VERSION}-amd64.wsl" "deepin${DISTRO_VERSION}-arm64.wsl")
+          for file in "${files[@]}"; do
+            [[ -s "$file" ]] || { echo "Missing or empty file: $file" >&2; exit 1; }
+          done
+          if gh release view "$tag" >/dev/null; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" \
+              --title "$tag" --prerelease --generate-notes
+          fi
