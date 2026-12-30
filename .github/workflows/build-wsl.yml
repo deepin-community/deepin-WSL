@@ -17,7 +17,7 @@ on:
 
 env:
   ACTION_TOKEN: ${{ secrets.ACTION_TOKEN }}
-  DISTRO_VERSION: 25
+  DISTRO_VERSION: 27
 
 jobs:
   build:

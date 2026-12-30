@@ -7,7 +7,7 @@ VERSION=$2
 
 ROOTFS=deepin-wsl-rootfs-${ARCH}.tar.gz
 ROOTFS_URL=https://github.com/deepin-community/deepin-rootfs/releases/download/${VERSION}/${ROOTFS}
-DISTRO_VERSION=25
+DISTRO_VERSION=27
 
 curl -OLS $ROOTFS_URL
 
